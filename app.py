@@ -9,10 +9,12 @@ from groq import Groq
 # Load API key for local and deployed app
 load_dotenv()
 
+api_key = ""
+
 try:
-    api_key = st.secrets["GROQ_API_KEY"]
+    api_key = st.secrets["GROQ_API_KEY"].strip()
 except Exception:
-    api_key = os.getenv("GROQ_API_KEY")
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
 
 # Page configuration
 st.set_page_config(
@@ -49,7 +51,6 @@ uploaded_file = st.file_uploader(
 if uploaded_file is not None:
 
     try:
-        # Read CSV
         try:
             df = pd.read_csv(uploaded_file)
         except pd.errors.EmptyDataError:
@@ -91,7 +92,7 @@ if uploaded_file is not None:
                 )
 
             else:
-                # Calculate total marks using Pandas
+                # Calculate total marks
                 df["total_marks"] = (
                     df["internal_marks"] + df["external_marks"]
                 )
