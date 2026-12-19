@@ -6,10 +6,15 @@ import json
 from dotenv import load_dotenv
 from groq import Groq
 
-# Load API key
+# Load API key for local and deployed app
 load_dotenv()
-api_key = os.getenv("GROQ_API_KEY")
 
+try:
+    api_key = st.secrets["GROQ_API_KEY"]
+except Exception:
+    api_key = os.getenv("GROQ_API_KEY")
+
+# Page configuration
 st.set_page_config(
     page_title="Student Performance Assistant",
     page_icon="🎓",
@@ -19,24 +24,32 @@ st.set_page_config(
 st.title("🎓 Student Performance Insight Assistant")
 st.write("Upload a student marks CSV file to analyze performance.")
 
+# API key status
 if api_key:
     st.success("Groq API key loaded successfully!")
 else:
-    st.error("Groq API key not found. Check your .env file.")
+    st.error("Groq API key not found. Check Streamlit Secrets or your .env file.")
 
+# Required CSV columns
 required_columns = [
-    "student_id", "name", "subject",
-    "internal_marks", "external_marks", "attendance_pct"
+    "student_id",
+    "name",
+    "subject",
+    "internal_marks",
+    "external_marks",
+    "attendance_pct"
 ]
 
+# Upload CSV
 uploaded_file = st.file_uploader(
     "Upload Student Marks CSV",
     type=["csv"]
 )
 
 if uploaded_file is not None:
+
     try:
-        # Read CSV and handle empty file
+        # Read CSV
         try:
             df = pd.read_csv(uploaded_file)
         except pd.errors.EmptyDataError:
@@ -58,7 +71,10 @@ if uploaded_file is not None:
             ]
 
             for col in numeric_columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
+                df[col] = pd.to_numeric(
+                    df[col],
+                    errors="coerce"
+                )
 
             if df[numeric_columns].isnull().any().any():
                 st.error(
@@ -70,10 +86,12 @@ if uploaded_file is not None:
                 or not df["external_marks"].between(0, 60).all()
                 or not df["attendance_pct"].between(0, 100).all()
             ):
-                st.error("Marks or attendance are outside the allowed range.")
+                st.error(
+                    "Marks or attendance are outside the allowed range."
+                )
 
             else:
-                # Calculate total marks
+                # Calculate total marks using Pandas
                 df["total_marks"] = (
                     df["internal_marks"] + df["external_marks"]
                 )
@@ -84,7 +102,7 @@ if uploaded_file is not None:
                 st.subheader("📋 Student Marks Dataset")
                 st.dataframe(df, use_container_width=True)
 
-                # CLASS AVERAGE BY SUBJECT
+                # Class average by subject
                 st.subheader("📚 Class Average by Subject")
 
                 class_average = (
@@ -94,7 +112,8 @@ if uploaded_file is not None:
                 )
 
                 class_average.columns = [
-                    "Subject", "Class Average"
+                    "Subject",
+                    "Class Average"
                 ]
 
                 class_average["Class Average"] = (
@@ -109,7 +128,7 @@ if uploaded_file is not None:
                 # Student selection
                 st.subheader("👨‍🎓 Select a Student")
 
-                students = df["name"].unique()
+                students = df["name"].dropna().unique()
 
                 selected_student = st.selectbox(
                     "Choose student name",
@@ -160,13 +179,15 @@ if uploaded_file is not None:
                     student_data.set_index("subject")["total_marks"]
                 )
 
-                # Groq AI Study Plan
+                # AI Study Plan
                 st.subheader("🤖 AI 4-Week Study Plan")
 
                 if st.button("Generate AI Study Plan"):
 
                     if not api_key:
-                        st.error("Please add your Groq API key in .env.")
+                        st.error(
+                            "Please add GROQ_API_KEY in Streamlit Secrets."
+                        )
 
                     else:
                         try:
@@ -183,44 +204,46 @@ if uploaded_file is not None:
                             ].to_dict(orient="records")
 
                             prompt = f"""
-                            Create a personalized 4-week study plan.
+Create a personalized 4-week study plan.
 
-                            Student: {selected_student}
-                            Average marks: {average:.2f} out of 100
-                            Weakest subject: {weakest['subject']}
-                            Student marks: {student_details}
+Student: {selected_student}
+Average marks: {average:.2f} out of 100
+Weakest subject: {weakest['subject']}
+Student marks: {student_details}
 
-                            Return ONLY valid JSON in this format:
-                            {{
-                              "plan": [
-                                {{
-                                  "week": "Week 1",
-                                  "focus_subject": "Subject name",
-                                  "tasks": "Study tasks"
-                                }},
-                                {{
-                                  "week": "Week 2",
-                                  "focus_subject": "Subject name",
-                                  "tasks": "Study tasks"
-                                }},
-                                {{
-                                  "week": "Week 3",
-                                  "focus_subject": "Subject name",
-                                  "tasks": "Study tasks"
-                                }},
-                                {{
-                                  "week": "Week 4",
-                                  "focus_subject": "Subject name",
-                                  "tasks": "Study tasks"
-                                }}
-                              ]
-                            }}
+Return ONLY valid JSON in this format:
 
-                            Use the weakest subject as the main focus.
-                            Give practical tasks for each week.
-                            Do not invent marks, averages or percentages.
-                            Do not include numerical performance claims.
-                            """
+{{
+  "plan": [
+    {{
+      "week": "Week 1",
+      "focus_subject": "Subject name",
+      "tasks": "Study tasks"
+    }},
+    {{
+      "week": "Week 2",
+      "focus_subject": "Subject name",
+      "tasks": "Study tasks"
+    }},
+    {{
+      "week": "Week 3",
+      "focus_subject": "Subject name",
+      "tasks": "Study tasks"
+    }},
+    {{
+      "week": "Week 4",
+      "focus_subject": "Subject name",
+      "tasks": "Study tasks"
+    }}
+  ]
+}}
+
+Use the weakest subject as the main focus.
+Give practical tasks for each week.
+Explain the weakness in simple language.
+Do not invent marks, averages or percentages.
+Do not include unsupported numerical performance claims.
+"""
 
                             with st.spinner(
                                 "AI is preparing the study plan..."
@@ -249,6 +272,7 @@ if uploaded_file is not None:
 
                             plan = plan_data["plan"]
 
+                            # Validate AI response
                             if (
                                 not isinstance(plan, list)
                                 or len(plan) != 4
